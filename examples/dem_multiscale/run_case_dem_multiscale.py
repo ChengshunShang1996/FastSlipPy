@@ -20,7 +20,7 @@ class DEMExample(FastSlipPy):
     def set_lab_case_velocity_bc(self, p, t):
         # The imposed loading history is fixed in physical time under refinement.
         phase = round(t / p.dt_init) // round(0.0003 / p.dt_init)
-        velocity = 0.0 if phase in (0, 2) else 0.05
+        velocity = 0.0 if phase in (0, 2) else 0.1
         for edge in (p.bc.right, p.bc.top, p.bc.bottom):
             edge.uy.set_velocity(velocity)
 
@@ -145,7 +145,7 @@ def run_case(
             max_macro_dt=dt,
             output_enabled = True,
             consolidation_max_steps = 60000,
-            normal_servo_velocity = 0.05,
+            normal_servo_velocity = 0.2,
         ),
         alpha=90.0,
         xsize=1.0,

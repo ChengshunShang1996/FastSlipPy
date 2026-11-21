@@ -10,29 +10,45 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-from prepare_case import CASE_DIRECTORY, COARSE_RADIUS, write_packing
+from prepare_case import (
+    CASE_DIRECTORY,
+    COARSE_RADIUS,
+    REFERENCE_COARSE_RADIUS,
+    write_packing,
+)
 
 from fastslippy.pre_processing.model_parameters import DEMCouplingParameters
 from fastslippy.solver.kratos_dem_backend import KratosDEMRVE
 
 
 def prepare_small_case(directory):
-    # Four staggered, initially touching rows. Keep the periodic seam away
-    # from the wall particles so coordinates also measure their displacement.
+    # Keep the original 24 mm by 15.59 mm RVE while refining the particle
+    # diameter. The periodic seam stays away from the wall-particle centres so
+    # coordinates also measure their displacement without wrap ambiguity.
     radius = COARSE_RADIUS
-    width = 8 * radius
+    width = 8 * REFERENCE_COARSE_RADIUS
+    height = 3 * math.sqrt(3) * REFERENCE_COARSE_RADIUS
+    columns = round(width / (2 * radius))
+    row_spacing = math.sqrt(3) * radius
+    row_count = round(height / row_spacing) + 1
     rows = [
         [
             (
                 (2 * column + 0.25 + row % 2) * radius,
-                row * math.sqrt(3) * radius,
+                row * row_spacing,
                 radius,
             )
-            for column in range(4)
+            for column in range(columns)
         ]
-        for row in range(4)
+        for row in range(row_count)
     ]
-    write_packing(directory, rows[1] + rows[2], rows[0], rows[3], [])
+    write_packing(
+        directory,
+        [particle for row in rows[1:-1] for particle in row],
+        rows[0],
+        rows[-1],
+        [],
+    )
     shutil.copyfile(
         CASE_DIRECTORY / "MaterialsDEM.json", directory / "MaterialsDEM.json"
     )
@@ -111,10 +127,12 @@ def verify(rve, width):
     dt = float(rve.stage._GetSolver().dt)
     phases = [
         ("compress", (0.0, -0.03), 200),
-        ("hold_compression", (0.0, 0.0), 1200),
+        # The refined packing needs longer holds for both wall reactions to
+        # settle to the 0.1% equilibrium check used below.
+        ("hold_compression", (0.0, 0.0), 4000),
         # The moving wall makes the fractional step observable in its position.
         ("shear", (0.01, 0.0), 100.5),
-        ("hold_shear", (0.0, 0.0), 1200),
+        ("hold_shear", (0.0, 0.0), 8000),
     ]
     end_time = 0.0
     for name, velocity, steps in phases:

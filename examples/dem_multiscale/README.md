@@ -12,7 +12,7 @@ $env:OMP_NUM_THREADS = '1'
 python examples/dem_multiscale/run_case_dem_multiscale.py --verify --output output/full-cycle-verified
 ```
 
-The coupled example generates the small 16-cylinder packing and preloads one
+The coupled example generates the small 56-cylinder packing and preloads one
 RVE per constitutive node at 10 kPa normal stress and 500 Pa driving shear.
 The four loading phases are initial hold, loading, hold and reload. With
 `--verify` the example repeats the run with different output and checkpoint
@@ -80,8 +80,8 @@ $env:OMP_NUM_THREADS = '1'
 python examples/dem_multiscale/verify_single_rve.py
 ```
 
-This displacement-controlled experiment uses eight free cylinders between two
-rough walls of four cylinders each, a 24 mm periodic width and the materials
+This displacement-controlled experiment uses 40 free cylinders between two
+rough walls of eight cylinders each, a 24 mm periodic width and the materials
 in `MaterialsDEM.json`. The bottom wall stays fixed. The top wall moves down
 30 µm, holds, then moves right 5.025 µm at constant height and holds again.
 The prescribed hold intervals let the reactions settle for measurement.
@@ -107,7 +107,7 @@ python examples/dem_multiscale/verify_normal_consolidation.py
 ```
 
 The command creates separate 5 kPa, 15 kPa and step-limit runs of the same
-16-cylinder packing. Each RVE writes `normal_consolidation.csv` under
+56-cylinder packing. Each RVE writes `normal_consolidation.csv` under
 `output/normal-consolidation/<case>/rve_00000/`. The final row records the
 stop reason. The step-limit run must raise a consolidation error and leave
 its diagnostic history. Use `--output PATH` to change the parent directory.
