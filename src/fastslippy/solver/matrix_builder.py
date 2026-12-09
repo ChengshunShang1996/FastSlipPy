@@ -918,6 +918,12 @@ class MatrixBuilder:
         p, g = self.p, self.grid
         Nx, Ny = p.Nx, p.Ny
         G = p.G
+        # Incremental effective-stress principle:
+        # sigma'~ = sigma~ + alpha_B * Delta(P) * I.
+        # The velocity formulation therefore uses alpha_B * dP/dt in every
+        # pore-pressure forcing term, while the stored pore pressure remains
+        # the physical (unscaled) pressure.
+        effective_dPdt = p.alpha_B * dPdt
         sina, cosa = g.sina, g.cosa
         y = g.y
         mid = self._mid
@@ -1035,19 +1041,19 @@ class MatrixBuilder:
             if np.any(mask_850):
                 for iy, dy_loc in zip(iy_int[mask_850], dy_uy_int[mask_850]):
                     ix = self._ix_uy_right
-                    RH[self._kuy[iy, ix]] = dPdt / dy_loc * dx_xuy[ix] * dx_xuy[ix] / G * sina
+                    RH[self._kuy[iy, ix]] = effective_dPdt / dy_loc * dx_xuy[ix] * dx_xuy[ix] / G * sina
             if np.any(mask_1050):
                 for iy, dy_loc in zip(iy_int[mask_1050], dy_uy_int[mask_1050]):
                     ix = self._ix_uy_right
-                    RH[self._kuy[iy, ix]] = -dPdt / dy_loc * dx_xuy[ix] * dx_xuy[ix] / G * sina
+                    RH[self._kuy[iy, ix]] = -effective_dPdt / dy_loc * dx_xuy[ix] * dx_xuy[ix] / G * sina
             if np.any(mask_800):
                 for iy, dy_loc in zip(iy_int[mask_800], dy_uy_int[mask_800]):
                     ix = self._ix_uy_left
-                    RH[self._kuy[iy, ix]] = dPdt / dy_loc * dx_xuy[ix] * dx_xuy[ix] / G * sina
+                    RH[self._kuy[iy, ix]] = effective_dPdt / dy_loc * dx_xuy[ix] * dx_xuy[ix] / G * sina
             if np.any(mask_1000):
                 for iy, dy_loc in zip(iy_int[mask_1000], dy_uy_int[mask_1000]):
                     ix = self._ix_uy_left
-                    RH[self._kuy[iy, ix]] = -dPdt / dy_loc * dx_xuy[ix] * dx_xuy[ix] / G * sina
+                    RH[self._kuy[iy, ix]] = -effective_dPdt / dy_loc * dx_xuy[ix] * dx_xuy[ix] / G * sina
 
         # --- ux block (exact branch priority) ---
         if self._has_horizontal_override("top", "ux"):
@@ -1123,8 +1129,8 @@ class MatrixBuilder:
         if is_groningen:
             y_int = y[iy_int]
             dx_mid = dx_xux[mid]
-            RH[self._kux[iy_int[(y_int > 800) & (y_int <= 850)], mid]] = -dPdt * dx_mid / G
-            RH[self._kux[iy_int[(y_int > 1000) & (y_int <= 1050)], mid]] = dPdt * dx_mid / G
+            RH[self._kux[iy_int[(y_int > 800) & (y_int <= 850)], mid]] = -effective_dPdt * dx_mid / G
+            RH[self._kux[iy_int[(y_int > 1000) & (y_int <= 1050)], mid]] = effective_dPdt * dx_mid / G
 
             dy_ux_int = dy_yux[iy_int]
             mask_1050 = y_int == 1050
@@ -1135,17 +1141,17 @@ class MatrixBuilder:
             if np.any(mask_1050):
                 for iy, dy_loc in zip(iy_int[mask_1050], dy_ux_int[mask_1050]):
                     ix = self._ix_ux_right
-                    RH[self._kux[iy, ix]] = dPdt / dy_loc * dx_xux[ix] * dx_xux[ix] / G * sina * cosa
+                    RH[self._kux[iy, ix]] = effective_dPdt / dy_loc * dx_xux[ix] * dx_xux[ix] / G * sina * cosa
             if np.any(mask_1000):
                 for iy, dy_loc in zip(iy_int[mask_1000], dy_ux_int[mask_1000]):
                     ix = self._ix_ux_left
-                    RH[self._kux[iy, ix]] = dPdt / dy_loc * dx_xux[ix] * dx_xux[ix] / G * sina * cosa
+                    RH[self._kux[iy, ix]] = effective_dPdt / dy_loc * dx_xux[ix] * dx_xux[ix] / G * sina * cosa
             if np.any(mask_850):
                 for iy, dy_loc in zip(iy_int[mask_850], dy_ux_int[mask_850]):
                     ix = self._ix_ux_right
-                    RH[self._kux[iy, ix]] = -dPdt / dy_loc * dx_xux[ix] * dx_xux[ix] / G * sina * cosa
+                    RH[self._kux[iy, ix]] = -effective_dPdt / dy_loc * dx_xux[ix] * dx_xux[ix] / G * sina * cosa
             if np.any(mask_800):
                 for iy, dy_loc in zip(iy_int[mask_800], dy_ux_int[mask_800]):
                     ix = self._ix_ux_left
-                    RH[self._kux[iy, ix]] = -dPdt / dy_loc * dx_xux[ix] * dx_xux[ix] / G * sina * cosa
+                    RH[self._kux[iy, ix]] = -effective_dPdt / dy_loc * dx_xux[ix] * dx_xux[ix] / G * sina * cosa
         return RH

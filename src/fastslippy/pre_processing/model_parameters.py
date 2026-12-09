@@ -361,8 +361,16 @@ class ModelParameters:
     # Keep this new option last so existing positional construction remains
     # backward compatible.
     fault_mode: FaultMode = FaultMode.FRICTIONAL
+    # Biot coefficient multiplying pore-pressure changes in the incremental
+    # effective-stress relation.  Keep appended fields at the end to preserve
+    # the positional constructor API.
+    alpha_B: float = 1.0
 
     def __post_init__(self):
+        if not np.isscalar(self.alpha_B) or not np.isfinite(self.alpha_B):
+            raise ValueError("alpha_B must be a finite scalar.")
+        self.alpha_B = float(self.alpha_B)
+
         case_value = (
             self.case_type.value
             if isinstance(self.case_type, CaseType)
