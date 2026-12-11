@@ -117,6 +117,16 @@ If a max-cell-size cap is violated, FastSlipPy raises a `ValueError` and reports
 
 By default, FastSlipPy uses a uniform grid.
 
+The two-dimensional elastic formulation uses plane strain by default, which
+preserves the behaviour of earlier FastSlipPy releases.  For applications that
+require a plane-stress constitutive assumption, set:
+
+- `plane_condition="plane_stress"`
+
+This changes the effective in-plane Lamé parameter used consistently by the
+elastic solver and stress recovery.  Use `plane_condition="plane_strain"` to
+select the default explicitly.
+
 Stretched mesh support in the elastic solver is currently experimental. To run with stretched mesh anyway, set:
 
 - `allow_nonuniform_solver=True`

@@ -48,6 +48,10 @@ class TimeIntegrator(str, Enum):
     EULER = "euler"
     RK2_MIDPOINT = "rk2_midpoint"
 
+class PlaneCondition(str, Enum):
+    PLANE_STRAIN = "plane_strain"
+    PLANE_STRESS = "plane_stress"
+
 class BCType(str, Enum):
     FIXED = "fixed"
     FREE = "free"
@@ -365,6 +369,11 @@ class ModelParameters:
     # effective-stress relation.  Keep appended fields at the end to preserve
     # the positional constructor API.
     alpha_B: float = 1.0
+    # Two-dimensional constitutive assumption.  Plane strain preserves the
+    # formulation used by all releases before this option was introduced.
+    # Keep appended fields at the end to preserve the positional constructor
+    # API.
+    plane_condition: PlaneCondition = PlaneCondition.PLANE_STRAIN
 
     def __post_init__(self):
         if not np.isscalar(self.alpha_B) or not np.isfinite(self.alpha_B):
@@ -384,13 +393,37 @@ class ModelParameters:
                 f"case_type must be one of: {supported}."
             ) from exc
 
+        plane_condition = (
+            self.plane_condition.value
+            if isinstance(self.plane_condition, PlaneCondition)
+            else str(self.plane_condition).lower()
+        )
+        try:
+            self.plane_condition = PlaneCondition(plane_condition)
+        except ValueError as exc:
+            supported = ", ".join(condition.value for condition in PlaneCondition)
+            raise ValueError(
+                f"plane_condition must be one of: {supported}."
+            ) from exc
+
         #self.G = self.rho * self.cs ** 2
         if self.E > 0:
             self.G = self.E / (2 * (1 + self.nu))
             self.cs = np.sqrt(self.G / self.rho)
         else:
             self.G = self.rho * self.cs ** 2
-        self.lam = 2 * self.G * (1 + self.nu) / 3 / (1 - 2 * self.nu) - 2 / 3 * self.G
+        if self.plane_condition is PlaneCondition.PLANE_STRAIN:
+            # Retain the original operation order for backward-compatible
+            # floating-point results.  This is algebraically equivalent to
+            # 2 * G * nu / (1 - 2 * nu).
+            self.lam = (
+                2 * self.G * (1 + self.nu) / 3 / (1 - 2 * self.nu)
+                - 2 / 3 * self.G
+            )
+        else:
+            # Effective in-plane Lamé parameter after eliminating sigma_zz
+            # from the three-dimensional isotropic constitutive relation.
+            self.lam = 2.0 * self.G * self.nu / (1.0 - self.nu)
         self.eta = self.G / 2 / self.cs
         solver_mode = self.linear_solver.value if isinstance(self.linear_solver, LinearSolver) else str(self.linear_solver).lower()
         if solver_mode not in (LinearSolver.DIRECT.value, LinearSolver.ITERATIVE.value):

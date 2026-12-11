@@ -7,6 +7,7 @@ from fastslippy.pre_processing.grid import Grid
 from fastslippy.pre_processing.model_parameters import (
     CaseType,
     ModelParameters,
+    PlaneCondition,
     SlipRateSolver,
     TimeIntegrator,
 )
@@ -20,6 +21,44 @@ def test_rate_state_characteristic_distance_uses_descriptive_name():
 
     assert params.D_rs == 1.25e-5
     assert not hasattr(params, "L")
+
+
+def test_plane_strain_remains_the_default_constitutive_assumption():
+    params = ModelParameters(E=30.0e9, nu=0.25)
+    legacy_lam = (
+        2 * params.G * (1 + params.nu) / 3 / (1 - 2 * params.nu)
+        - 2 / 3 * params.G
+    )
+
+    assert params.plane_condition is PlaneCondition.PLANE_STRAIN
+    assert params.lam == legacy_lam
+    np.testing.assert_allclose(
+        params.lam,
+        2.0 * params.G * params.nu / (1.0 - 2.0 * params.nu),
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [PlaneCondition.PLANE_STRESS, "plane_stress", "PLANE_STRESS"],
+)
+def test_plane_stress_uses_the_effective_in_plane_lame_parameter(value):
+    params = ModelParameters(E=30.0e9, nu=0.25, plane_condition=value)
+
+    assert params.plane_condition is PlaneCondition.PLANE_STRESS
+    np.testing.assert_allclose(
+        params.lam,
+        2.0 * params.G * params.nu / (1.0 - params.nu),
+    )
+    np.testing.assert_allclose(
+        params.lam + 2.0 * params.G,
+        params.E / (1.0 - params.nu**2),
+    )
+
+
+def test_unknown_plane_condition_is_rejected():
+    with pytest.raises(ValueError, match="plane_condition"):
+        ModelParameters(plane_condition="axisymmetric")
 
 
 def _lab_parameters(*, stretched: bool = False, **overrides):
