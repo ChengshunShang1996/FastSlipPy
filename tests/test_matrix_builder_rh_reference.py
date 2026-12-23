@@ -31,6 +31,7 @@ def _reference_build_rh(p: ModelParameters, g: Grid, builder: MatrixBuilder,
     uniform = builder._is_uniform
     dx_uniform = float(g.dx)
     dy_uniform = float(g.dy)
+    dPdt = p.alpha_B * dPdt
 
     RH = np.zeros(N)
 
@@ -216,3 +217,29 @@ def test_build_rh_matches_reference_logic(params: ModelParameters, dPdt: float):
     rh_ref = _reference_build_rh(params, grid, builder, dPdt, V)
 
     np.testing.assert_allclose(rh_actual, rh_ref, rtol=0.0, atol=0.0)
+
+
+def test_biot_coefficient_defaults_to_one_and_scales_pressure_forcing():
+    common = dict(
+        case_type="groningen",
+        Nx=51,
+        Ny=201,
+        xsize=2000.0,
+        ysize=2000.0,
+    )
+    default_params = ModelParameters(**common)
+    scaled_params = ModelParameters(**common, alpha_B=0.35)
+
+    assert default_params.alpha_B == 1.0
+
+    pressure_rate = -0.0127
+    velocity = np.zeros(default_params.Ny)
+    default_rh = MatrixBuilder(
+        default_params, Grid(default_params)
+    ).build_RH(pressure_rate, velocity).copy()
+    scaled_rh = MatrixBuilder(
+        scaled_params, Grid(scaled_params)
+    ).build_RH(pressure_rate, velocity).copy()
+
+    assert np.any(default_rh != 0.0)
+    np.testing.assert_allclose(scaled_rh, 0.35 * default_rh)

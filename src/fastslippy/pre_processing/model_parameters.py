@@ -9,11 +9,12 @@ __date__        = "May 5, 2026"
 __license__     = "MIT License"
 #/////////////////////////////////////////////////
 
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Optional
+
 import numpy as np
 
-from enum import Enum
-from dataclasses import dataclass, field
-from typing import Optional
 from fastslippy.pre_processing.layer_parameters import LayerParameters
 
 class CaseType(str, Enum):
@@ -46,6 +47,10 @@ class FaultMode(str, Enum):
 class TimeIntegrator(str, Enum):
     EULER = "euler"
     RK2_MIDPOINT = "rk2_midpoint"
+
+class PlaneCondition(str, Enum):
+    PLANE_STRAIN = "plane_strain"
+    PLANE_STRESS = "plane_stress"
 
 class BCType(str, Enum):
     FIXED = "fixed"
@@ -85,6 +90,81 @@ class DirectionBC:
         self.type = BCType.TRACTION_FREE
         self.value = 0.0
 
+
+@dataclass
+class OptionalDirectionBC:
+    """An optional boundary-condition override for one boundary section."""
+
+    type: Optional[BCType] = None
+    value: float = 0.0
+
+    @property
+    def is_set(self) -> bool:
+        return self.type is not None
+
+    def clear(self):
+        """Remove this override and inherit the whole-face condition again."""
+        self.type = None
+        self.value = 0.0
+
+    def set_fixed(self):
+        self.type = BCType.FIXED
+        self.value = 0.0
+
+    def set_free(self):
+        self.type = BCType.FREE
+        self.value = 0.0
+
+    def set_velocity(self, value: float):
+        self.type = BCType.VELOCITY
+        self.value = value
+
+    def set_traction(self, value: float):
+        """Set an outward-traction component rate in Pa/s."""
+        self.type = BCType.TRACTION
+        self.value = value
+
+    def set_traction_free(self):
+        self.type = BCType.TRACTION_FREE
+        self.value = 0.0
+
+
+@dataclass
+class BoundarySection:
+    """Optional overrides on one side of a horizontal boundary face."""
+
+    ux: OptionalDirectionBC = field(default_factory=OptionalDirectionBC)
+    uy: OptionalDirectionBC = field(default_factory=OptionalDirectionBC)
+
+    def clear(self):
+        self.ux.clear()
+        self.uy.clear()
+
+    def set_fixed(self):
+        self.ux.set_fixed()
+        self.uy.set_fixed()
+
+    def set_free(self):
+        self.ux.set_free()
+        self.uy.set_free()
+
+    def set_traction_free(self):
+        self.ux.set_traction_free()
+        self.uy.set_traction_free()
+
+    def set_velocity_x(self, value: float):
+        self.ux.set_velocity(value)
+
+    def set_velocity_y(self, value: float):
+        self.uy.set_velocity(value)
+
+    def set_traction_x(self, value: float):
+        self.ux.set_traction(value)
+
+    def set_traction_y(self, value: float):
+        self.uy.set_traction(value)
+
+
 @dataclass
 class BoundaryFace:
 
@@ -115,6 +195,17 @@ class BoundaryFace:
     def set_traction_y(self, value: float):
         self.uy.set_traction(value)
 
+
+@dataclass
+class HorizontalBoundaryFace(BoundaryFace):
+    """A top/bottom face with optional sections on either side of the fault."""
+
+    # Leaving both sections unset preserves the established whole-face and
+    # benchmark-specific behaviour.
+    left: BoundarySection = field(default_factory=BoundarySection)
+    right: BoundarySection = field(default_factory=BoundarySection)
+
+
 @dataclass
 class BoundaryConditions:
     # Grid y increases with depth: top is y=0 (free surface) and bottom is
@@ -122,8 +213,8 @@ class BoundaryConditions:
 
     left: BoundaryFace = field(default_factory=BoundaryFace)
     right: BoundaryFace = field(default_factory=BoundaryFace)
-    top: BoundaryFace = field(default_factory=BoundaryFace)
-    bottom: BoundaryFace = field(default_factory=BoundaryFace)
+    top: HorizontalBoundaryFace = field(default_factory=HorizontalBoundaryFace)
+    bottom: HorizontalBoundaryFace = field(default_factory=HorizontalBoundaryFace)
 
     def set_all_fixed(self):
         self.left.set_fixed()
@@ -274,8 +365,21 @@ class ModelParameters:
     # Keep this new option last so existing positional construction remains
     # backward compatible.
     fault_mode: FaultMode = FaultMode.FRICTIONAL
+    # Biot coefficient multiplying pore-pressure changes in the incremental
+    # effective-stress relation.  Keep appended fields at the end to preserve
+    # the positional constructor API.
+    alpha_B: float = 1.0
+    # Two-dimensional constitutive assumption.  Plane strain preserves the
+    # formulation used by all releases before this option was introduced.
+    # Keep appended fields at the end to preserve the positional constructor
+    # API.
+    plane_condition: PlaneCondition = PlaneCondition.PLANE_STRAIN
 
     def __post_init__(self):
+        if not np.isscalar(self.alpha_B) or not np.isfinite(self.alpha_B):
+            raise ValueError("alpha_B must be a finite scalar.")
+        self.alpha_B = float(self.alpha_B)
+
         case_value = (
             self.case_type.value
             if isinstance(self.case_type, CaseType)
@@ -289,13 +393,37 @@ class ModelParameters:
                 f"case_type must be one of: {supported}."
             ) from exc
 
+        plane_condition = (
+            self.plane_condition.value
+            if isinstance(self.plane_condition, PlaneCondition)
+            else str(self.plane_condition).lower()
+        )
+        try:
+            self.plane_condition = PlaneCondition(plane_condition)
+        except ValueError as exc:
+            supported = ", ".join(condition.value for condition in PlaneCondition)
+            raise ValueError(
+                f"plane_condition must be one of: {supported}."
+            ) from exc
+
         #self.G = self.rho * self.cs ** 2
         if self.E > 0:
             self.G = self.E / (2 * (1 + self.nu))
             self.cs = np.sqrt(self.G / self.rho)
         else:
             self.G = self.rho * self.cs ** 2
-        self.lam = 2 * self.G * (1 + self.nu) / 3 / (1 - 2 * self.nu) - 2 / 3 * self.G
+        if self.plane_condition is PlaneCondition.PLANE_STRAIN:
+            # Retain the original operation order for backward-compatible
+            # floating-point results.  This is algebraically equivalent to
+            # 2 * G * nu / (1 - 2 * nu).
+            self.lam = (
+                2 * self.G * (1 + self.nu) / 3 / (1 - 2 * self.nu)
+                - 2 / 3 * self.G
+            )
+        else:
+            # Effective in-plane Lamé parameter after eliminating sigma_zz
+            # from the three-dimensional isotropic constitutive relation.
+            self.lam = 2.0 * self.G * self.nu / (1.0 - self.nu)
         self.eta = self.G / 2 / self.cs
         solver_mode = self.linear_solver.value if isinstance(self.linear_solver, LinearSolver) else str(self.linear_solver).lower()
         if solver_mode not in (LinearSolver.DIRECT.value, LinearSolver.ITERATIVE.value):
@@ -405,6 +533,10 @@ class ModelParameters:
             raise ValueError("friction_tolerance must be non-negative.")
         if not np.isfinite(self.D_rs) or self.D_rs <= 0.0:
             raise ValueError("D_rs must be finite and positive.")
+        if not np.isfinite(self.mu0):
+            raise ValueError("mu0 must be finite.")
+        if not np.isfinite(self.V0) or self.V0 <= 0.0:
+            raise ValueError("V0 must be finite and positive.")
         if self.x_stretch_enabled:
             if not (0.0 < self.x_stretch_inner_size < self.xsize):
                 raise ValueError("x_stretch_inner_size must be in (0, xsize).")
