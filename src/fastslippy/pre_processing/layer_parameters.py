@@ -22,12 +22,15 @@ class Layer:
     a: float
     b: float
     D_rs: Optional[float] = None
+    mu0: Optional[float] = None
+    V0: Optional[float] = None
 
 @dataclass
 class LayerParameters:
-    """Depth layers with optional rate-and-state distance overrides.
+    """Depth layers with optional rate-and-state parameter overrides.
 
-    When ``D_rs`` is omitted, the layer inherits ``ModelParameters.D_rs``.
+    Omitted ``D_rs``, ``mu0``, and ``V0`` values inherit their model-wide
+    counterparts from ``ModelParameters``.
     """
 
     layers: list[Layer] = field(default_factory=list)
@@ -40,9 +43,15 @@ class LayerParameters:
         a: float,
         b: float,
         D_rs: Optional[float] = None,
+        mu0: Optional[float] = None,
+        V0: Optional[float] = None,
     ):
         if D_rs is not None and (not math.isfinite(D_rs) or D_rs <= 0.0):
             raise ValueError("Layer D_rs must be finite and positive.")
+        if mu0 is not None and not math.isfinite(mu0):
+            raise ValueError("Layer mu0 must be finite.")
+        if V0 is not None and (not math.isfinite(V0) or V0 <= 0.0):
+            raise ValueError("Layer V0 must be finite and positive.")
         self.layers.append(
             Layer(
                 name=name,
@@ -51,6 +60,8 @@ class LayerParameters:
                 a=a,
                 b=b,
                 D_rs=D_rs,
+                mu0=mu0,
+                V0=V0,
             )
         )
 
@@ -109,6 +120,8 @@ class LayerParameters:
         a: float,
         b: float,
         D_rs: Optional[float] = None,
+        mu0: Optional[float] = None,
+        V0: Optional[float] = None,
     ):
         self.clear()
-        self.add("Homogeneous", top, bottom, a, b, D_rs)
+        self.add("Homogeneous", top, bottom, a, b, D_rs, mu0, V0)

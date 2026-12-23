@@ -34,21 +34,25 @@ class FaultState:
         Ny = p.Ny
         self._fault_y = None if fault_y is None else np.asarray(fault_y, dtype=float)
         self.D_rs = np.asarray(fric.D_rs, dtype=float).copy()
+        self.mu0 = np.asarray(fric.mu0, dtype=float).copy()
+        self.V0 = np.asarray(fric.V0, dtype=float).copy()
         self.U     = np.zeros(Ny)
         self.V     = np.full(Ny, p.Vi)
         if p.case_type == "groningen" or p.case_type == "california":
-            logarg = 2 * p.V0 / p.Vi * np.sinh((stress.tau0 - p.eta * p.Vi) / fric.a / stress.sigman0)
+            logarg = 2 * self.V0 / p.Vi * np.sinh(
+                (stress.tau0 - p.eta * p.Vi) / fric.a / stress.sigman0
+            )
             if np.any(logarg <= 0):
                 raise ValueError(
                     "BP3 initial-state inversion produced a non-positive "
                     "logarithm argument."
                 )
             self.theta = (
-                self.D_rs / p.V0
-                * np.exp(fric.a / fric.b * np.log(logarg) - p.mu0 / fric.b)
+                self.D_rs / self.V0
+                * np.exp(fric.a / fric.b * np.log(logarg) - self.mu0 / fric.b)
             )
         elif p.case_type == "lab":
-            self.theta = self.D_rs / p.V0
+            self.theta = self.D_rs / self.V0
         self.sigma = stress.sigman0.copy()
         self.tau   = stress.tau0 - p.eta * self.V
         if p.case_type == "california":
@@ -100,12 +104,14 @@ class FaultState:
             rhs = tauqs_col[iy] + stress.tau0[iy]
             a_i = fric.a[iy];  b_i = fric.b[iy]
             D_rs_i = fric.D_rs[iy]
+            mu0_i = fric.mu0[iy]
+            V0_i = fric.V0[iy]
             th  = self.theta[iy]
             sig = self.sigma[iy]
 
             def equation(VV):
-                arg = (p.mu0 + b_i * np.log(p.V0 * th / D_rs_i)) / a_i
-                friction = sig * a_i * np.arcsinh(VV / (2 * p.V0) * np.exp(arg))
+                arg = (mu0_i + b_i * np.log(V0_i * th / D_rs_i)) / a_i
+                friction = sig * a_i * np.arcsinh(VV / (2 * V0_i) * np.exp(arg))
                 flash    = 1 + D_rs_i / p.Vw / th
                 return friction / flash + p.eta * VV - rhs
 
@@ -159,6 +165,8 @@ class FaultState:
             a_i = float(fric.a[iy])
             b_i = float(fric.b[iy])
             D_rs_i = float(fric.D_rs[iy])
+            mu0_i = float(fric.mu0[iy])
+            V0_i = float(fric.V0[iy])
             theta_i = float(self.theta[iy])
             sigma_i = float(self.sigma[iy])
             if a_i <= 0.0 or theta_i <= 0.0 or sigma_i <= 0.0:
@@ -168,7 +176,7 @@ class FaultState:
                 )
 
             exponent = (
-                p.mu0 + b_i * np.log(p.V0 * theta_i / D_rs_i)
+                mu0_i + b_i * np.log(V0_i * theta_i / D_rs_i)
             ) / a_i
             flash = (
                 1.0 + D_rs_i / (p.Vw * theta_i)
@@ -176,7 +184,7 @@ class FaultState:
                 else 1.0
             )
             friction_scale = sigma_i * a_i / flash
-            log_multiplier = exponent - np.log(2.0 * p.V0)
+            log_multiplier = exponent - np.log(2.0 * V0_i)
             target = abs(rhs)
             velocity_sign = 1.0 if rhs > 0.0 else -1.0
 
@@ -356,10 +364,12 @@ class FaultState:
             a_i = fric.a[iy]
             b_i = fric.b[iy]
             D_rs_i = fric.D_rs[iy]
+            mu0_i = fric.mu0[iy]
+            V0_i = fric.V0[iy]
             th  = self.theta[iy]
             sig = self.sigma[iy]
 
-            arg = (p.mu0 + b_i * np.log(p.V0 * th / D_rs_i)) / a_i
+            arg = (mu0_i + b_i * np.log(V0_i * th / D_rs_i)) / a_i
 
             if p.flash_heating_option:
                 flash_denom = 1.0 + D_rs_i / (p.Vw * th)
@@ -369,7 +379,7 @@ class FaultState:
             exp_arg = np.exp(arg)
 
             def equation(VV):
-                friction = (sig * a_i * np.arcsinh(VV/(2.0*p.V0) * exp_arg))
+                friction = (sig * a_i * np.arcsinh(VV/(2.0*V0_i) * exp_arg))
                 return friction/flash_denom + p.eta*VV - rhs
             
             if rhs == 0 or rhs < 0:
@@ -469,10 +479,12 @@ class FaultState:
             a_i = fric.a[iy]
             b_i = fric.b[iy]
             D_rs_i = fric.D_rs[iy]
+            mu0_i = fric.mu0[iy]
+            V0_i = fric.V0[iy]
             theta_i = self.theta[iy]
             sigma_i = self.sigma[iy]
             exponent = (
-                p.mu0 + b_i * np.log(p.V0 * theta_i / D_rs_i)
+                mu0_i + b_i * np.log(V0_i * theta_i / D_rs_i)
             ) / a_i
             exp_exponent = np.exp(exponent)
             flash = (
@@ -483,7 +495,7 @@ class FaultState:
 
             def residual(velocity):
                 friction = sigma_i * a_i * np.arcsinh(
-                    velocity / (2.0 * p.V0) * exp_exponent
+                    velocity / (2.0 * V0_i) * exp_exponent
                 )
                 return friction / flash + p.eta * velocity - rhs
 
@@ -562,11 +574,13 @@ class FaultState:
             a_i = fric.a[iy]
             b_i = fric.b[iy]
             D_rs_i = fric.D_rs[iy]
+            mu0_i = fric.mu0[iy]
+            V0_i = fric.V0[iy]
             th  = self.theta[iy]
             sig = self.sigma[iy]
 
             # 2. Compute state-dependent parameters
-            arg = (p.mu0 + b_i * np.log(p.V0 * th / D_rs_i)) / a_i
+            arg = (mu0_i + b_i * np.log(V0_i * th / D_rs_i)) / a_i
             exp_arg = np.exp(arg)
 
             # Flash heating modification factor
@@ -577,7 +591,7 @@ class FaultState:
 
             # Simplified coefficients for: C * arcsinh(B * V) + eta * V = rhs
             C = (sig * a_i) / flash_denom
-            B = exp_arg / (2.0 * p.V0)
+            B = exp_arg / (2.0 * V0_i)
 
             # 3. Newton-Raphson iteration in log-space (y = ln V)
             # Clamp initial guess logV within safe numerical bounds [-92.1, 4.6] (V in 1e-40 to 100 m/s)
@@ -655,15 +669,17 @@ class FaultState:
             a_i = fric.a[iy]
             b_i = fric.b[iy]
             D_rs_i = fric.D_rs[iy]
+            mu0_i = fric.mu0[iy]
+            V0_i = fric.V0[iy]
             th  = self.theta[iy]
             sig = self.sigma[iy]
 
-            arg = (p.mu0 + b_i * np.log(p.V0 * th / D_rs_i)) / a_i
+            arg = (mu0_i + b_i * np.log(V0_i * th / D_rs_i)) / a_i
             
             lo = 1e-40
             hi = self.V[iy]*2
 
-            if rhs/sig < p.mu0:
+            if rhs/sig < mu0_i:
                 self.V[iy] = lo
             else:
                 if hi > 1e-5:

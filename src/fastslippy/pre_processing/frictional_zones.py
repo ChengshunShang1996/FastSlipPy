@@ -15,7 +15,7 @@ from fastslippy.pre_processing.model_parameters import ModelParameters
 
 class FrictionalZones:
     """
-    Assigns depth-dependent rate-and-state parameters a(y), b(y), and D_rs(y).
+    Assigns depth-dependent rate-and-state parameters.
 
     The heterogeneous stratigraphy matches the Groningen / Slochteren
     reservoir setting.  You can subclass or replace `build()` to supply
@@ -38,18 +38,30 @@ class FrictionalZones:
             # layer-specific characteristic distances were supported.
             self.a, self.b = profiles
             self.D_rs = np.full_like(y, p.D_rs, dtype=float)
+            self.mu0 = np.full_like(y, p.mu0, dtype=float)
+            self.V0 = np.full_like(y, p.V0, dtype=float)
         elif len(profiles) == 3:
             self.a, self.b, self.D_rs = profiles
+            self.mu0 = np.full_like(y, p.mu0, dtype=float)
+            self.V0 = np.full_like(y, p.V0, dtype=float)
+        elif len(profiles) == 5:
+            self.a, self.b, self.D_rs, self.mu0, self.V0 = profiles
         else:
-            raise ValueError("FrictionalZones.build() must return 2 or 3 profiles.")
+            raise ValueError(
+                "FrictionalZones.build() must return 2, 3, or 5 profiles."
+            )
 
         self.a = np.asarray(self.a, dtype=float)
         self.b = np.asarray(self.b, dtype=float)
         self.D_rs = np.asarray(self.D_rs, dtype=float)
+        self.mu0 = np.asarray(self.mu0, dtype=float)
+        self.V0 = np.asarray(self.V0, dtype=float)
         for name, values in (
             ("a", self.a),
             ("b", self.b),
             ("D_rs", self.D_rs),
+            ("mu0", self.mu0),
+            ("V0", self.V0),
         ):
             if values.shape != y.shape:
                 raise ValueError(
@@ -70,20 +82,38 @@ class FrictionalZones:
                 "Rate-and-state characteristic distances must be finite and "
                 f"positive; invalid fault indices: {invalid.tolist()}."
             )
+        invalid_mu0 = ~np.isfinite(self.mu0)
+        if np.any(invalid_mu0):
+            invalid = np.flatnonzero(invalid_mu0)
+            raise ValueError(
+                "Reference friction coefficients must be finite; invalid "
+                f"fault indices: {invalid.tolist()}."
+            )
+        invalid_V0 = ~np.isfinite(self.V0) | (self.V0 <= 0.0)
+        if np.any(invalid_V0):
+            invalid = np.flatnonzero(invalid_V0)
+            raise ValueError(
+                "Reference slip rates must be finite and positive; invalid "
+                f"fault indices: {invalid.tolist()}."
+            )
 
     # ------------------------------------------------------------------
-    def build(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def build(
+        self,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
-        Return ``(a, b, D_rs)`` arrays of shape ``(Ny,)``.
+        Return ``(a, b, D_rs, mu0, V0)`` arrays of shape ``(Ny,)``.
 
-        A layer-specific ``D_rs`` overrides the model-wide value. Layers that
-        omit it inherit :attr:`ModelParameters.D_rs`.
+        Layer-specific values override model-wide defaults. Omitted values
+        inherit the corresponding ``ModelParameters`` attribute.
         """
         p = self.p
         y = self.y
         a = np.zeros_like(y)
         b = np.zeros_like(y)
         D_rs = np.full_like(y, p.D_rs, dtype=float)
+        mu0 = np.full_like(y, p.mu0, dtype=float)
+        V0 = np.full_like(y, p.V0, dtype=float)
 
         if p.case_type == "california":
             a.fill(p.a_max)
@@ -97,7 +127,7 @@ class FrictionalZones:
                 / p.h
             )
             b.fill(p.b0)
-            return a, b, D_rs
+            return a, b, D_rs, mu0, V0
 
         #layers = list(self.LAYERS.items())
         layers = self.p.layers.layers
@@ -107,7 +137,7 @@ class FrictionalZones:
         if not layers:
             a.fill(p.a0)
             b.fill(p.b0)
-            return a, b, D_rs
+            return a, b, D_rs, mu0, V0
 
         #for i, (name, layer) in enumerate(layers):
         for i, layer in enumerate(layers):
@@ -132,5 +162,9 @@ class FrictionalZones:
             b[mask] = layer.b
             if layer.D_rs is not None:
                 D_rs[mask] = layer.D_rs
+            if layer.mu0 is not None:
+                mu0[mask] = layer.mu0
+            if layer.V0 is not None:
+                V0[mask] = layer.V0
 
-        return a, b, D_rs
+        return a, b, D_rs, mu0, V0

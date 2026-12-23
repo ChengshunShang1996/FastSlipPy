@@ -533,6 +533,10 @@ class ModelParameters:
             raise ValueError("friction_tolerance must be non-negative.")
         if not np.isfinite(self.D_rs) or self.D_rs <= 0.0:
             raise ValueError("D_rs must be finite and positive.")
+        if not np.isfinite(self.mu0):
+            raise ValueError("mu0 must be finite.")
+        if not np.isfinite(self.V0) or self.V0 <= 0.0:
+            raise ValueError("V0 must be finite and positive.")
         if self.x_stretch_enabled:
             if not (0.0 < self.x_stretch_inner_size < self.xsize):
                 raise ValueError("x_stretch_inner_size must be in (0, xsize).")
